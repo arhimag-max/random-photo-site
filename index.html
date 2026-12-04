@@ -1,0 +1,851 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Хаос интернета — случайное фото</title>
+  <style>
+    :root {
+      --bg: #070709;
+      --grid-color: rgba(255, 255, 255, 0.038);
+      --grid-size: 32px;
+      --red-top: #ff3b3b;
+      --red-mid: #d91414;
+      --red-dark: #7a0606;
+      --red-glow: rgba(255, 40, 40, 0.35);
+      --text-muted: rgba(255, 255, 255, 0.48);
+    }
+
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+      -webkit-tap-highlight-color: transparent;
+    }
+
+    html, body {
+      height: 100%;
+      background-color: var(--bg);
+      color: #f2f2f4;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Inter, sans-serif;
+      overflow-x: hidden;
+    }
+
+    /* Чёрный фон с мягкой слабо-серой сеткой */
+    body {
+      background-image:
+        radial-gradient(circle at 50% 45%, transparent 25%, rgba(4, 4, 6, 0.92) 100%),
+        linear-gradient(to right, var(--grid-color) 1px, transparent 1px),
+        linear-gradient(to bottom, var(--grid-color) 1px, transparent 1px);
+      background-size: 100% 100%, var(--grid-size) var(--grid-size), var(--grid-size) var(--grid-size);
+      background-position: center, center, center;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 24px 16px;
+      min-height: 100dvh;
+    }
+
+    .app {
+      width: 100%;
+      max-width: 720px;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: 28px;
+    }
+
+    /* Область для фото и ссылки НАД кнопкой */
+    .stage {
+      width: 100%;
+      min-height: 360px;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: flex-end;
+      gap: 14px;
+    }
+
+    .photo-frame {
+      position: relative;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      max-width: min(90vw, 620px);
+      max-height: 52dvh;
+      min-width: 240px;
+      min-height: 180px;
+      border-radius: 16px;
+      background: rgba(255, 255, 255, 0.02);
+      border: 1px solid rgba(255, 255, 255, 0.07);
+      box-shadow: 0 24px 60px rgba(0, 0, 0, 0.7);
+      overflow: hidden;
+      opacity: 0;
+      transform: translateY(8px) scale(0.97);
+      transition: opacity 0.2s cubic-bezier(0.22, 1, 0.36, 1),
+                  transform 0.2s cubic-bezier(0.22, 1, 0.36, 1);
+    }
+
+    .photo-frame.visible {
+      opacity: 1;
+      transform: translateY(0) scale(1);
+    }
+
+    .photo-frame.loading {
+      opacity: 0.45;
+      transform: translateY(3px) scale(0.985);
+    }
+
+    .photo-frame img {
+      display: block;
+      max-width: min(90vw, 620px);
+      max-height: 52dvh;
+      width: auto;
+      height: auto;
+      object-fit: contain;
+      user-select: none;
+    }
+
+    .loader-bar {
+      position: absolute;
+      bottom: 0;
+      left: 0;
+      height: 2px;
+      width: 0%;
+      background: linear-gradient(90deg, transparent, var(--red-top), transparent);
+      opacity: 0;
+      transition: opacity 0.15s ease;
+    }
+
+    .photo-frame.loading .loader-bar {
+      opacity: 1;
+      animation: loadingSlide 0.9s infinite ease-in-out;
+    }
+
+    @keyframes loadingSlide {
+      0%   { left: -40%; width: 40%; }
+      50%  { left: 30%;  width: 55%; }
+      100% { left: 100%; width: 40%; }
+    }
+
+    /* Ссылка чуть ниже фото */
+    .source-link-wrap {
+      min-height: 30px;
+      max-width: min(90vw, 620px);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      opacity: 0;
+      transform: translateY(4px);
+      transition: opacity 0.2s ease, transform 0.2s ease;
+    }
+
+    .source-link-wrap.visible {
+      opacity: 1;
+      transform: translateY(0);
+    }
+
+    .source-link {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      padding: 6px 14px;
+      border-radius: 999px;
+      background: rgba(255, 255, 255, 0.035);
+      border: 1px solid rgba(255, 255, 255, 0.08);
+      color: rgba(255, 255, 255, 0.72);
+      font-size: 13px;
+      text-decoration: none;
+      max-width: 100%;
+      transition: background 0.18s ease, color 0.18s ease, border-color 0.18s ease;
+    }
+
+    .source-link:hover {
+      background: rgba(255, 255, 255, 0.08);
+      border-color: rgba(255, 255, 255, 0.18);
+      color: #ffffff;
+    }
+
+    .source-domain {
+      color: #ff6b6b;
+      font-weight: 600;
+      flex-shrink: 0;
+    }
+
+    .source-url {
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+      color: var(--text-muted);
+    }
+
+    /* Корпус и большая красная АСМР-кнопка */
+    .button-housing {
+      position: relative;
+      padding: 16px;
+      border-radius: 999px;
+      background: radial-gradient(circle at 50% 35%, #1c1c22, #0d0d11 75%);
+      border: 1px solid rgba(255, 255, 255, 0.08);
+      box-shadow:
+        0 20px 50px rgba(0, 0, 0, 0.85),
+        inset 0 2px 4px rgba(255, 255, 255, 0.06),
+        inset 0 -4px 10px rgba(0, 0, 0, 0.8);
+    }
+
+    .asmr-btn {
+      position: relative;
+      width: 170px;
+      height: 170px;
+      border-radius: 50%;
+      border: none;
+      cursor: pointer;
+      outline: none;
+      user-select: none;
+      background:
+        radial-gradient(circle at 35% 28%, rgba(255, 165, 165, 0.55) 0%, rgba(255, 75, 75, 0) 38%),
+        radial-gradient(circle at 50% 45%, var(--red-top) 0%, var(--red-mid) 58%, #9b0b0b 100%);
+      box-shadow:
+        0 14px 0 var(--red-dark),
+        0 18px 28px rgba(0, 0, 0, 0.85),
+        0 0 42px var(--red-glow),
+        inset 0 3px 8px rgba(255, 200, 200, 0.35),
+        inset 0 -8px 18px rgba(70, 0, 0, 0.55);
+      transform: translateY(-4px);
+      transition:
+        transform 0.065s cubic-bezier(0.3, 0.8, 0.4, 1),
+        box-shadow 0.065s cubic-bezier(0.3, 0.8, 0.4, 1),
+        filter 0.15s ease;
+    }
+
+    .asmr-btn:hover {
+      filter: brightness(1.06);
+      box-shadow:
+        0 14px 0 var(--red-dark),
+        0 18px 30px rgba(0, 0, 0, 0.85),
+        0 0 58px rgba(255, 45, 45, 0.48),
+        inset 0 3px 10px rgba(255, 210, 210, 0.42),
+        inset 0 -8px 18px rgba(70, 0, 0, 0.55);
+    }
+
+    .asmr-btn.pressed,
+    .asmr-btn:active {
+      transform: translateY(8px) scale(0.985);
+      box-shadow:
+        0 2px 0 var(--red-dark),
+        0 6px 12px rgba(0, 0, 0, 0.9),
+        0 0 68px rgba(255, 50, 50, 0.65),
+        inset 0 4px 12px rgba(90, 0, 0, 0.45),
+        inset 0 -3px 10px rgba(255, 130, 130, 0.15);
+    }
+
+    .asmr-btn::after {
+      content: "";
+      position: absolute;
+      inset: 10px;
+      border-radius: 50%;
+      border-top: 1px solid rgba(255, 255, 255, 0.25);
+      pointer-events: none;
+    }
+
+    @media (max-width: 520px) {
+      .stage { min-height: 290px; }
+      .asmr-btn { width: 146px; height: 146px; }
+    }
+  </style>
+</head>
+<body>
+  <main class="app">
+    <section class="stage">
+      <div class="photo-frame" id="photoFrame">
+        <img id="randomPhoto" alt="Случайное фото" referrerpolicy="no-referrer" />
+        <div class="loader-bar"></div>
+      </div>
+
+      <div class="source-link-wrap" id="linkWrap">
+        <a class="source-link" id="sourceLink" href="#" target="_blank" rel="noopener noreferrer">
+          <span class="source-domain" id="sourceDomain"></span>
+          <span class="source-url" id="sourceUrlText"></span>
+        </a>
+      </div>
+    </section>
+
+    <div class="button-housing">
+      <button class="asmr-btn" id="asmrBtn" type="button" aria-label="Случайное фото из интернета"></button>
+    </div>
+  </main>
+
+  <script>
+    const btn = document.getElementById('asmrBtn');
+    const photoFrame = document.getElementById('photoFrame');
+    const photoEl = document.getElementById('randomPhoto');
+    const linkWrap = document.getElementById('linkWrap');
+    const sourceLink = document.getElementById('sourceLink');
+    const sourceDomain = document.getElementById('sourceDomain');
+    const sourceUrlText = document.getElementById('sourceUrlText');
+
+    sourceLink.addEventListener('click', () => {
+      sourceLink.blur();
+    });
+
+    /* ---------- АСМР-звук (Web Audio API) ---------- */
+    let audioCtx = null;
+
+    function getAudioCtx() {
+      if (!audioCtx) {
+        const Ctx = window.AudioContext || window.webkitAudioContext;
+        audioCtx = new Ctx();
+      }
+      if (audioCtx.state === 'suspended') audioCtx.resume();
+      return audioCtx;
+    }
+
+    function playNoiseBurst(ctx, duration, freq, q, gainValue) {
+      const length = Math.floor(ctx.sampleRate * duration);
+      const buffer = ctx.createBuffer(1, length, ctx.sampleRate);
+      const data = buffer.getChannelData(0);
+      for (let i = 0; i < length; i++) {
+        data[i] = (Math.random() * 2 - 1) * Math.exp(-i / (length * 0.35));
+      }
+
+      const source = ctx.createBufferSource();
+      source.buffer = buffer;
+
+      const filter = ctx.createBiquadFilter();
+      filter.type = 'bandpass';
+      filter.frequency.value = freq;
+      filter.Q.value = q;
+
+      const gain = ctx.createGain();
+      gain.gain.setValueAtTime(gainValue, ctx.currentTime);
+      gain.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + duration);
+
+      source.connect(filter);
+      filter.connect(gain);
+      gain.connect(ctx.destination);
+      source.start();
+    }
+
+    function playClickDown() {
+      try {
+        const ctx = getAudioCtx();
+        const now = ctx.currentTime;
+        const osc = ctx.createOscillator();
+        const gain = ctx.createGain();
+
+        osc.type = 'triangle';
+        osc.frequency.setValueAtTime(175, now);
+        osc.frequency.exponentialRampToValueAtTime(48, now + 0.06);
+        gain.gain.setValueAtTime(0.45, now);
+        gain.gain.exponentialRampToValueAtTime(0.001, now + 0.065);
+
+        osc.connect(gain);
+        gain.connect(ctx.destination);
+        osc.start(now);
+        osc.stop(now + 0.07);
+
+        playNoiseBurst(ctx, 0.022, 2300, 2.2, 0.38);
+      } catch (_) {}
+    }
+
+    function playClickUp() {
+      try {
+        const ctx = getAudioCtx();
+        const now = ctx.currentTime;
+        const osc = ctx.createOscillator();
+        const gain = ctx.createGain();
+
+        osc.type = 'sine';
+        osc.frequency.setValueAtTime(210, now);
+        osc.frequency.exponentialRampToValueAtTime(105, now + 0.032);
+        gain.gain.setValueAtTime(0.18, now);
+        gain.gain.exponentialRampToValueAtTime(0.001, now + 0.035);
+
+        osc.connect(gain);
+        gain.connect(ctx.destination);
+        osc.start(now);
+        osc.stop(now + 0.04);
+
+        playNoiseBurst(ctx, 0.016, 3300, 2.8, 0.22);
+      } catch (_) {}
+    }
+
+    /* ---------- Утилиты ---------- */
+    const seenUrls = new Set();
+    const randItem = (arr) => arr[Math.floor(Math.random() * arr.length)];
+    const randInt = (min, max) => Math.floor(Math.random() * (max - min + 1)) + min;
+
+    async function fetchJson(url, timeoutMs = 4000) {
+      const controller = new AbortController();
+      const timer = setTimeout(() => controller.abort(), timeoutMs);
+      try {
+        const res = await fetch(url, { signal: controller.signal });
+        if (!res.ok) throw new Error(`HTTP ${res.status}`);
+        return await res.json();
+      } finally {
+        clearTimeout(timer);
+      }
+    }
+
+    function preloadImage(src, timeoutMs = 6000) {
+      return new Promise((resolve, reject) => {
+        const img = new Image();
+        img.referrerPolicy = 'no-referrer';
+        const timer = setTimeout(() => {
+          img.src = '';
+          reject(new Error('Timeout'));
+        }, timeoutMs);
+
+        img.onload = async () => {
+          clearTimeout(timer);
+          if (img.naturalWidth < 70 || img.naturalHeight < 70) {
+            reject(new Error('Too small'));
+            return;
+          }
+          try { if (img.decode) await img.decode(); } catch (_) {}
+          resolve(img);
+        };
+
+        img.onerror = () => {
+          clearTimeout(timer);
+          reject(new Error('Load error'));
+        };
+
+        img.src = src;
+      });
+    }
+
+    /* ---------- 7 глобальных хаотичных источников ---------- */
+    const jetstreamNodes = [
+      'wss://jetstream1.us-east.bsky.network/subscribe?wantedCollections=app.bsky.feed.post',
+      'wss://jetstream2.us-east.bsky.network/subscribe?wantedCollections=app.bsky.feed.post',
+      'wss://jetstream1.us-west.bsky.network/subscribe?wantedCollections=app.bsky.feed.post',
+      'wss://jetstream2.us-west.bsky.network/subscribe?wantedCollections=app.bsky.feed.post'
+    ];
+
+    function fromBlueskyFirehose() {
+      return new Promise((resolve, reject) => {
+        let settled = false;
+        let ws;
+        const timer = setTimeout(() => {
+          if (!settled) {
+            settled = true;
+            try { ws?.close(); } catch (_) {}
+            reject(new Error('Jetstream timeout'));
+          }
+        }, 4200);
+
+        try {
+          ws = new WebSocket(randItem(jetstreamNodes));
+        } catch (err) {
+          clearTimeout(timer);
+          reject(err);
+          return;
+        }
+
+        ws.onmessage = (ev) => {
+          if (settled) return;
+          try {
+            const msg = JSON.parse(ev.data);
+            if (msg.kind !== 'commit' || msg.commit?.operation !== 'create') return;
+            const rec = msg.commit?.record;
+            if (!rec || rec.labels?.values?.length) return;
+
+            const embed = rec.embed;
+            const images =
+              embed?.$type === 'app.bsky.embed.images'
+                ? embed.images
+                : embed?.$type === 'app.bsky.embed.recordWithMedia'
+                  ? embed.media?.images
+                  : null;
+
+            const first = images?.[0]?.image;
+            const cid = first?.ref?.$link;
+            if (!cid || !msg.did || !msg.commit?.rkey) return;
+            if (first.mimeType && !first.mimeType.startsWith('image/')) return;
+
+            const imgUrl = `https://cdn.bsky.app/img/feed_fullsize/plain/${msg.did}/${cid}@jpeg`;
+            if (seenUrls.has(imgUrl)) return;
+            if (Math.random() < 0.6) return;
+
+            settled = true;
+            clearTimeout(timer);
+            try { ws.close(); } catch (_) {}
+
+            resolve({
+              imgUrl,
+              pageUrl: `https://bsky.app/profile/${msg.did}/post/${msg.commit.rkey}`
+            });
+          } catch (_) {}
+        };
+
+        ws.onerror = () => {
+          if (!settled) {
+            settled = true;
+            clearTimeout(timer);
+            reject(new Error('Jetstream error'));
+          }
+        };
+      });
+    }
+
+    const fallbackHubs = [
+      'mastodon.social', 'mstdn.social', 'mas.to', 'fosstodon.org',
+      'hachyderm.io', 'universeodon.com', 'tech.lgbt', 'infosec.exchange',
+      'mastodon.world', 'mstdn.jp', 'chaos.social'
+    ];
+    let peerDomains = null;
+    let peerFetchPromise = null;
+
+    function loadFediversePeers() {
+      if (peerDomains) return Promise.resolve(peerDomains);
+      if (!peerFetchPromise) {
+        peerFetchPromise = fetchJson('https://mastodon.social/api/v1/instance/peers', 5000)
+          .then((list) => {
+            if (Array.isArray(list) && list.length > 50) {
+              peerDomains = list.filter((d) => typeof d === 'string' && d.includes('.') && !d.includes(' '));
+            } else {
+              peerDomains = fallbackHubs;
+            }
+            return peerDomains;
+          })
+          .catch(() => {
+            peerDomains = fallbackHubs;
+            return peerDomains;
+          });
+      }
+      return peerFetchPromise;
+    }
+
+    async function fetchMastodonMediaFromHost(host, timeoutMs = 2800) {
+      const posts = await fetchJson(
+        `https://${host}/api/v1/timelines/public?only_media=true&limit=35`,
+        timeoutMs
+      );
+      if (!Array.isArray(posts)) throw new Error('Invalid timeline');
+      const candidates = [];
+      for (const p of posts) {
+        if (p.sensitive) continue;
+        for (const att of p.media_attachments || []) {
+          if (att.type === 'image' && (att.url || att.preview_url)) {
+            const imgUrl = att.url || att.preview_url;
+            if (!seenUrls.has(imgUrl)) {
+              candidates.push({ imgUrl, pageUrl: p.url || imgUrl });
+            }
+          }
+        }
+      }
+      if (!candidates.length) throw new Error('Empty media');
+      return randItem(candidates);
+    }
+
+    async function fromFediverseMesh() {
+      const peers = await loadFediversePeers();
+      const randomHosts = [randItem(peers), randItem(peers), randItem(peers)];
+      try {
+        return await Promise.any(randomHosts.map((h) => fetchMastodonMediaFromHost(h, 2500)));
+      } catch (_) {
+        return await fetchMastodonMediaFromHost(randItem(fallbackHubs), 3800);
+      }
+    }
+
+    async function fromInternetArchive() {
+      const page = randInt(1, 200);
+      const sortOrder = Math.random() < 0.5 ? 'random+desc' : 'random+asc';
+      const data = await fetchJson(
+        `https://archive.org/advancedsearch.php?q=mediatype%3Aimage&fl%5B%5D=identifier&sort%5B%5D=${sortOrder}&rows=25&page=${page}&output=json`,
+        4500
+      );
+      const docs = data.response?.docs || [];
+      if (!docs.length) throw new Error('No IA docs');
+      const doc = randItem(docs);
+      const id = doc.identifier;
+      const pageUrl = `https://archive.org/details/${id}`;
+
+      try {
+        const meta = await fetchJson(`https://archive.org/metadata/${id}/files`, 3500);
+        const files = (meta.result || []).filter((f) => {
+          const name = (f.name || '').toLowerCase();
+          const size = Number(f.size || 0);
+          return /\.(jpg|jpeg|png|webp)$/.test(name) && !name.startsWith('__ia_') && size < 4500000;
+        });
+        if (files.length) {
+          const file = randItem(files);
+          const imgUrl = `https://archive.org/download/${id}/${encodeURIComponent(file.name)}`;
+          if (!seenUrls.has(imgUrl)) return { imgUrl, pageUrl };
+        }
+      } catch (_) {}
+
+      const thumbUrl = `https://archive.org/services/img/${id}`;
+      if (seenUrls.has(thumbUrl)) throw new Error('Duplicate IA');
+      return { imgUrl: thumbUrl, pageUrl };
+    }
+
+    const lemmyHubs = ['lemmy.world', 'lemmy.ml', 'sh.itjust.works', 'feddit.org'];
+
+    async function fromLemmy() {
+      const hub = randItem(lemmyHubs);
+      const page = randInt(1, 30);
+      const data = await fetchJson(
+        `https://${hub}/api/v3/post/list?type_=All&sort=New&limit=40&page=${page}`,
+        4000
+      );
+      const candidates = [];
+      for (const item of data.posts || []) {
+        const post = item.post;
+        if (!post || post.nsfw) continue;
+        const directImg = post.url && /\.(jpe?g|png|webp|gif)(\?.*)?$/i.test(post.url) ? post.url : null;
+        const imgUrl = directImg || post.thumbnail_url;
+        if (imgUrl && !seenUrls.has(imgUrl)) {
+          candidates.push({
+            imgUrl,
+            pageUrl: post.url || post.ap_id
+          });
+        }
+      }
+      if (!candidates.length) throw new Error('No Lemmy candidates');
+      return randItem(candidates);
+    }
+
+    async function fromWikimediaCommons() {
+      const data = await fetchJson(
+        'https://commons.wikimedia.org/w/api.php?action=query&generator=random&grnnamespace=6&grnlimit=14&prop=imageinfo&iiprop=url|mime|size&iiurlwidth=1100&format=json&origin=*',
+        4200
+      );
+      const pages = Object.values(data.query?.pages || {});
+      const candidates = [];
+      for (const page of pages) {
+        const info = page.imageinfo?.[0];
+        if (!info) continue;
+        const mime = info.mime || '';
+        if (!mime.startsWith('image/') || mime.includes('svg')) continue;
+        if ((info.width && info.width < 220) || (info.height && info.height < 220)) continue;
+        const imgUrl = info.thumburl || info.url;
+        if (imgUrl && !seenUrls.has(imgUrl)) {
+          candidates.push({ imgUrl, pageUrl: info.descriptionurl || info.url });
+        }
+      }
+      if (!candidates.length) throw new Error('No Wikimedia candidates');
+      return randItem(candidates);
+    }
+
+    const syllables = [
+      'ka', 'mo', 'str', 'ver', 'lu', 'ch', 'pro', 'ar', 'de', 'ta',
+      'ko', 'zu', 'mi', 'ra', 'ne', 'fo', 'gi', 'br', 'pl', 'sa'
+    ];
+
+    function randomOpenverseQuery() {
+      const r = Math.random();
+      if (r < 0.45) return randItem(syllables) + randItem(syllables);
+      if (r < 0.75) return String(randInt(1920, 2026));
+      return String(randInt(10, 999));
+    }
+
+    async function fromOpenverse() {
+      const q = randomOpenverseQuery();
+      const page = randInt(1, 20);
+      const data = await fetchJson(
+        `https://api.openverse.org/v1/images/?q=${encodeURIComponent(q)}&page=${page}&page_size=20&mature=false`,
+        4200
+      );
+      const candidates = (data.results || [])
+        .filter((r) => (r.url || r.thumbnail) && !seenUrls.has(r.url || r.thumbnail))
+        .map((r) => ({
+          imgUrl: r.url || r.thumbnail,
+          pageUrl: r.foreign_landing_url || r.url
+        }));
+      if (!candidates.length) throw new Error('No Openverse candidates');
+      return randItem(candidates);
+    }
+
+    const wikiLangs = [
+      'en', 'de', 'fr', 'es', 'ru', 'ja', 'zh', 'ar', 'ko', 'it',
+      'pl', 'pt', 'uk', 'tr', 'nl', 'sv', 'vi', 'id', 'fa', 'th'
+    ];
+
+    async function fromWikipedia() {
+      const lang = randItem(wikiLangs);
+      const data = await fetchJson(`https://${lang}.wikipedia.org/api/rest_v1/page/random/summary`, 3500);
+      const imgUrl = data.originalimage?.source || data.thumbnail?.source;
+      if (!imgUrl || /\.svg(\?|$)/i.test(imgUrl) || seenUrls.has(imgUrl)) {
+        throw new Error('No Wikipedia image');
+      }
+      return {
+        imgUrl,
+        pageUrl: data.content_urls?.desktop?.page || imgUrl
+      };
+    }
+
+    const providers = [
+      fromBlueskyFirehose,
+      fromFediverseMesh,
+      fromInternetArchive,
+      fromLemmy,
+      fromWikimediaCommons,
+      fromOpenverse,
+      fromWikipedia
+    ];
+
+    /* ---------- Движок предзагрузки ---------- */
+    const readyQueue = [];
+    const TARGET_BUFFER = 6;
+    let activeWorkers = 0;
+    const MAX_WORKERS = 3;
+
+    async function fetchOneValidItem() {
+      const picks = [...providers].sort(() => Math.random() - 0.5).slice(0, 3);
+      return await Promise.any(
+        picks.map(async (provider) => {
+          const item = await provider();
+          if (seenUrls.has(item.imgUrl)) throw new Error('Seen');
+          const imgObj = await preloadImage(item.imgUrl);
+          if (seenUrls.has(item.imgUrl)) throw new Error('Seen');
+          seenUrls.add(item.imgUrl);
+          return { ...item, imgObj };
+        })
+      );
+    }
+
+    function refillBuffer() {
+      while (activeWorkers < MAX_WORKERS && readyQueue.length + activeWorkers < TARGET_BUFFER) {
+        activeWorkers++;
+        fetchOneValidItem()
+          .then((readyItem) => {
+            readyQueue.push(readyItem);
+          })
+          .catch(() => {})
+          .finally(() => {
+            activeWorkers--;
+            if (readyQueue.length < TARGET_BUFFER) {
+              setTimeout(refillBuffer, 120);
+            }
+          });
+      }
+    }
+
+    loadFediversePeers();
+    refillBuffer();
+
+    /* ---------- Отображение фото, ссылки и история отката ---------- */
+    let requestToken = 0;
+    const history = [];
+
+    function renderResult(item, saveToHistory = true) {
+      if (saveToHistory) {
+        history.push(item);
+      }
+
+      photoEl.src = item.imgUrl;
+      photoFrame.classList.remove('loading');
+      photoFrame.classList.add('visible');
+
+      let hostname = 'internet';
+      try {
+        hostname = new URL(item.pageUrl).hostname.replace(/^www\./, '');
+      } catch (_) {}
+
+      sourceLink.href = item.pageUrl;
+      sourceDomain.textContent = hostname;
+      sourceUrlText.textContent = item.pageUrl.replace(/^https?:\/\/(www\.)?/, '');
+      linkWrap.classList.add('visible');
+    }
+
+    function undoPhoto() {
+      if (history.length <= 1) return;
+      requestToken++;
+      history.pop();
+      renderResult(history[history.length - 1], false);
+    }
+
+    async function triggerRandomPhoto() {
+      const currentToken = ++requestToken;
+
+      if (readyQueue.length > 0) {
+        const readyItem = readyQueue.shift();
+        renderResult(readyItem, true);
+        refillBuffer();
+        return;
+      }
+
+      photoFrame.classList.add('loading');
+      try {
+        const item = await fetchOneValidItem();
+        if (currentToken !== requestToken) return;
+        renderResult(item, true);
+      } catch (_) {
+        if (currentToken === requestToken) {
+          photoFrame.classList.remove('loading');
+        }
+      } finally {
+        refillBuffer();
+      }
+    }
+
+    /* ---------- Управление кнопкой (мышь, тач, Enter, Space, Ctrl/Cmd+Z) ---------- */
+    let isPressed = false;
+
+    function pressDown() {
+      if (isPressed) return;
+      isPressed = true;
+      btn.classList.add('pressed');
+      playClickDown();
+    }
+
+    function pressUp(shouldTrigger = true) {
+      if (!isPressed) return;
+      isPressed = false;
+      btn.classList.remove('pressed');
+      playClickUp();
+      if (shouldTrigger) triggerRandomPhoto();
+    }
+
+    btn.addEventListener('pointerdown', (e) => {
+      if (e.button !== 0 && e.pointerType === 'mouse') return;
+      btn.setPointerCapture(e.pointerId);
+      pressDown();
+    });
+
+    btn.addEventListener('pointerup', () => pressUp(true));
+    btn.addEventListener('pointercancel', () => pressUp(false));
+
+    function isUndoShortcut(e) {
+      if (!(e.ctrlKey || e.metaKey) || e.altKey || e.shiftKey) return false;
+      const key = (e.key || '').toLowerCase();
+      return e.code === 'KeyZ' || key === 'z' || key === 'я' || e.keyCode === 90;
+    }
+
+    function isButtonTriggerKey(e) {
+      if (e.ctrlKey || e.metaKey || e.altKey) return false;
+      return (
+        e.code === 'Space' ||
+        e.code === 'Enter' ||
+        e.code === 'NumpadEnter' ||
+        e.key === ' ' ||
+        e.key === 'Enter' ||
+        e.keyCode === 13 ||
+        e.keyCode === 32
+      );
+    }
+
+    window.addEventListener('keydown', (e) => {
+      if (isUndoShortcut(e)) {
+        e.preventDefault();
+        undoPhoto();
+        return;
+      }
+
+      if (isButtonTriggerKey(e) && !e.repeat) {
+        e.preventDefault();
+        pressDown();
+      }
+    }, true);
+
+    window.addEventListener('keyup', (e) => {
+      if (isButtonTriggerKey(e)) {
+        e.preventDefault();
+        pressUp(true);
+      }
+    }, true);
+  </script>
+</body>
+</html>
