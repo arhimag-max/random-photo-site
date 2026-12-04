@@ -31,7 +31,7 @@
       overflow-x: hidden;
     }
 
-    /* Чёрный фон с мягкой слабо-серой сеткой */
+    /* сетка + виньетка, чтоб фон не был плоским */
     body {
       background-image:
         radial-gradient(circle at 50% 45%, transparent 25%, rgba(4, 4, 6, 0.92) 100%),
@@ -56,7 +56,6 @@
       gap: 28px;
     }
 
-    /* Область для фото и ссылки НАД кнопкой */
     .stage {
       width: 100%;
       min-height: 360px;
@@ -129,7 +128,6 @@
       100% { left: 100%; width: 40%; }
     }
 
-    /* Ссылка чуть ниже фото */
     .source-link-wrap {
       min-height: 30px;
       max-width: min(90vw, 620px);
@@ -180,7 +178,6 @@
       color: var(--text-muted);
     }
 
-    /* Корпус и большая красная АСМР-кнопка */
     .button-housing {
       position: relative;
       padding: 16px;
@@ -276,19 +273,19 @@
   </main>
 
   <script>
-    const btn = document.getElementById('asmrBtn');
-    const photoFrame = document.getElementById('photoFrame');
-    const photoEl = document.getElementById('randomPhoto');
-    const linkWrap = document.getElementById('linkWrap');
-    const sourceLink = document.getElementById('sourceLink');
-    const sourceDomain = document.getElementById('sourceDomain');
-    const sourceUrlText = document.getElementById('sourceUrlText');
+    const $ = (id) => document.getElementById(id);
 
-    sourceLink.addEventListener('click', () => {
-      sourceLink.blur();
-    });
+    const btn = $('asmrBtn');
+    const photoFrame = $('photoFrame');
+    const photoEl = $('randomPhoto');
+    const linkWrap = $('linkWrap');
+    const sourceLink = $('sourceLink');
+    const sourceDomain = $('sourceDomain');
+    const sourceUrlText = $('sourceUrlText');
 
-    /* ---------- АСМР-звук (Web Audio API) ---------- */
+    sourceLink.addEventListener('click', () => sourceLink.blur());
+
+    // звук
     let audioCtx = null;
 
     function getAudioCtx() {
@@ -296,6 +293,7 @@
         const Ctx = window.AudioContext || window.webkitAudioContext;
         audioCtx = new Ctx();
       }
+      // без resume в сафари первый клик уходит в тишину
       if (audioCtx.state === 'suspended') audioCtx.resume();
       return audioCtx;
     }
@@ -370,9 +368,9 @@
       } catch (_) {}
     }
 
-    /* ---------- Утилиты ---------- */
+    // хелперы
     const seenUrls = new Set();
-    const randItem = (arr) => arr[Math.floor(Math.random() * arr.length)];
+    const pick = (arr) => arr[Math.floor(Math.random() * arr.length)];
     const randInt = (min, max) => Math.floor(Math.random() * (max - min + 1)) + min;
 
     async function fetchJson(url, timeoutMs = 4000) {
@@ -402,6 +400,7 @@
             reject(new Error('Too small'));
             return;
           }
+          // decode чтобы не мигало при подмене src
           try { if (img.decode) await img.decode(); } catch (_) {}
           resolve(img);
         };
@@ -415,7 +414,7 @@
       });
     }
 
-    /* ---------- 7 глобальных хаотичных источников ---------- */
+    // 1. блюскай
     const jetstreamNodes = [
       'wss://jetstream1.us-east.bsky.network/subscribe?wantedCollections=app.bsky.feed.post',
       'wss://jetstream2.us-east.bsky.network/subscribe?wantedCollections=app.bsky.feed.post',
@@ -436,7 +435,7 @@
         }, 4200);
 
         try {
-          ws = new WebSocket(randItem(jetstreamNodes));
+          ws = new WebSocket(pick(jetstreamNodes));
         } catch (err) {
           clearTimeout(timer);
           reject(err);
@@ -466,6 +465,7 @@
 
             const imgUrl = `https://cdn.bsky.app/img/feed_fullsize/plain/${msg.did}/${cid}@jpeg`;
             if (seenUrls.has(imgUrl)) return;
+            // прореживаем, иначе одна и та же пачка постов летит
             if (Math.random() < 0.6) return;
 
             settled = true;
@@ -489,6 +489,7 @@
       });
     }
 
+    // 2. мастодон-сеть
     const fallbackHubs = [
       'mastodon.social', 'mstdn.social', 'mas.to', 'fosstodon.org',
       'hachyderm.io', 'universeodon.com', 'tech.lgbt', 'infosec.exchange',
@@ -500,6 +501,7 @@
     function loadFediversePeers() {
       if (peerDomains) return Promise.resolve(peerDomains);
       if (!peerFetchPromise) {
+        // TODO: закешировать в localStorage, а то каждый запуск дёргаем
         peerFetchPromise = fetchJson('https://mastodon.social/api/v1/instance/peers', 5000)
           .then((list) => {
             if (Array.isArray(list) && list.length > 50) {
@@ -536,19 +538,20 @@
         }
       }
       if (!candidates.length) throw new Error('Empty media');
-      return randItem(candidates);
+      return pick(candidates);
     }
 
     async function fromFediverseMesh() {
       const peers = await loadFediversePeers();
-      const randomHosts = [randItem(peers), randItem(peers), randItem(peers)];
+      const randomHosts = [pick(peers), pick(peers), pick(peers)];
       try {
         return await Promise.any(randomHosts.map((h) => fetchMastodonMediaFromHost(h, 2500)));
       } catch (_) {
-        return await fetchMastodonMediaFromHost(randItem(fallbackHubs), 3800);
+        return await fetchMastodonMediaFromHost(pick(fallbackHubs), 3800);
       }
     }
 
+    // 3. archive.org
     async function fromInternetArchive() {
       const page = randInt(1, 200);
       const sortOrder = Math.random() < 0.5 ? 'random+desc' : 'random+asc';
@@ -558,7 +561,7 @@
       );
       const docs = data.response?.docs || [];
       if (!docs.length) throw new Error('No IA docs');
-      const doc = randItem(docs);
+      const doc = pick(docs);
       const id = doc.identifier;
       const pageUrl = `https://archive.org/details/${id}`;
 
@@ -570,7 +573,7 @@
           return /\.(jpg|jpeg|png|webp)$/.test(name) && !name.startsWith('__ia_') && size < 4500000;
         });
         if (files.length) {
-          const file = randItem(files);
+          const file = pick(files);
           const imgUrl = `https://archive.org/download/${id}/${encodeURIComponent(file.name)}`;
           if (!seenUrls.has(imgUrl)) return { imgUrl, pageUrl };
         }
@@ -581,10 +584,11 @@
       return { imgUrl: thumbUrl, pageUrl };
     }
 
+    // 4. лемми
     const lemmyHubs = ['lemmy.world', 'lemmy.ml', 'sh.itjust.works', 'feddit.org'];
 
     async function fromLemmy() {
-      const hub = randItem(lemmyHubs);
+      const hub = pick(lemmyHubs);
       const page = randInt(1, 30);
       const data = await fetchJson(
         `https://${hub}/api/v3/post/list?type_=All&sort=New&limit=40&page=${page}`,
@@ -604,9 +608,10 @@
         }
       }
       if (!candidates.length) throw new Error('No Lemmy candidates');
-      return randItem(candidates);
+      return pick(candidates);
     }
 
+    // 5. викисклад
     async function fromWikimediaCommons() {
       const data = await fetchJson(
         'https://commons.wikimedia.org/w/api.php?action=query&generator=random&grnnamespace=6&grnlimit=14&prop=imageinfo&iiprop=url|mime|size&iiurlwidth=1100&format=json&origin=*',
@@ -626,9 +631,10 @@
         }
       }
       if (!candidates.length) throw new Error('No Wikimedia candidates');
-      return randItem(candidates);
+      return pick(candidates);
     }
 
+    // 6. openverse, запросы рандомные чтобы не приедалось
     const syllables = [
       'ka', 'mo', 'str', 'ver', 'lu', 'ch', 'pro', 'ar', 'de', 'ta',
       'ko', 'zu', 'mi', 'ra', 'ne', 'fo', 'gi', 'br', 'pl', 'sa'
@@ -636,7 +642,7 @@
 
     function randomOpenverseQuery() {
       const r = Math.random();
-      if (r < 0.45) return randItem(syllables) + randItem(syllables);
+      if (r < 0.45) return pick(syllables) + pick(syllables);
       if (r < 0.75) return String(randInt(1920, 2026));
       return String(randInt(10, 999));
     }
@@ -655,16 +661,17 @@
           pageUrl: r.foreign_landing_url || r.url
         }));
       if (!candidates.length) throw new Error('No Openverse candidates');
-      return randItem(candidates);
+      return pick(candidates);
     }
 
+    // 7. википедия, тут хоть что-то да найдётся
     const wikiLangs = [
       'en', 'de', 'fr', 'es', 'ru', 'ja', 'zh', 'ar', 'ko', 'it',
       'pl', 'pt', 'uk', 'tr', 'nl', 'sv', 'vi', 'id', 'fa', 'th'
     ];
 
     async function fromWikipedia() {
-      const lang = randItem(wikiLangs);
+      const lang = pick(wikiLangs);
       const data = await fetchJson(`https://${lang}.wikipedia.org/api/rest_v1/page/random/summary`, 3500);
       const imgUrl = data.originalimage?.source || data.thumbnail?.source;
       if (!imgUrl || /\.svg(\?|$)/i.test(imgUrl) || seenUrls.has(imgUrl)) {
@@ -686,13 +693,15 @@
       fromWikipedia
     ];
 
-    /* ---------- Движок предзагрузки ---------- */
+    // буфер готовых картинок, чтобы клик отвечал мгновенно
     const readyQueue = [];
     const TARGET_BUFFER = 6;
     let activeWorkers = 0;
     const MAX_WORKERS = 3;
+    // const MAX_WORKERS = 2; // так меньше 429, но заметно медленнее
 
     async function fetchOneValidItem() {
+      // все 7 сразу — много 429, беру 3 случайных
       const picks = [...providers].sort(() => Math.random() - 0.5).slice(0, 3);
       return await Promise.any(
         picks.map(async (provider) => {
@@ -726,7 +735,6 @@
     loadFediversePeers();
     refillBuffer();
 
-    /* ---------- Отображение фото, ссылки и история отката ---------- */
     let requestToken = 0;
     const history = [];
 
@@ -781,7 +789,6 @@
       }
     }
 
-    /* ---------- Управление кнопкой (мышь, тач, Enter, Space, Ctrl/Cmd+Z) ---------- */
     let isPressed = false;
 
     function pressDown() {
